@@ -41,7 +41,9 @@
   "f224877c6144ae25",
   "fe4171b94d9906ba"
  ],
- "publicas": [],
- "ultima_revision": "2026-12-09T21:10:24.820504+00:00",
+ "publicas": [
+  "7ede0bec0a9677e3"
+ ],
+ "ultima_revision": "2026-12-09T21:25:31.839516+00:00",
  "ultima_publicacion": "2026-12-09T05:10:29.330079+00:00"
 }
