@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Editor del tendedero</title>
+<style>
+  :root { --fondo:#151312; --panel:#211d1b; --borde:#3a332e; --texto:#eee6d8; --suave:#a99e8d; --oro:#d9b35a; --rojo:#d86a5a; --verde:#7fbf7a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fondo); color:var(--texto); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-tap-highlight-color:transparent; }
+  header { position:sticky; top:0; z-index:5; background:rgba(21,19,18,.94); backdrop-filter:blur(6px); border-bottom:1px solid var(--borde); padding:12px 14px calc(10px); display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:17px; margin:0; flex:1; font-weight:650; }
+  header small { display:block; color:var(--suave); font-weight:400; font-size:12px; }
+  button { font:inherit; color:inherit; border:1px solid var(--borde); background:var(--panel); border-radius:10px; padding:9px 13px; cursor:pointer; }
+  button.prim { background:var(--oro); color:#1b1712; border-color:var(--oro); font-weight:650; }
+  button:disabled { opacity:.45; cursor:default; }
+  main { max-width:900px; margin:0 auto; padding:14px 12px 110px; }
+  .seccion { color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.08em; margin:14px 2px 8px; }
+  .rejilla { display:grid; gap:8px; }
+  .pinza { position:relative; background:var(--panel); border:1px solid var(--borde); border-radius:8px; aspect-ratio:800/973; overflow:hidden; padding:0; }
+  .pinza img { width:100%; height:100%; object-fit:cover; display:block; }
+  .pinza.auto img { opacity:.55; }
+  .pinza .vacio { position:absolute; inset:0; display:grid; place-items:center; color:var(--suave); font-size:12px; text-align:center; padding:4px; }
+  .pinza .num { position:absolute; top:4px; left:4px; background:rgba(0,0,0,.65); border-radius:6px; padding:0 6px; font-size:12px; font-weight:650; }
+  .pinza .chip { position:absolute; bottom:4px; left:4px; right:4px; background:rgba(0,0,0,.7); border-radius:6px; font-size:10.5px; padding:1px 4px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pinza.fija { border-color:var(--oro); box-shadow:0 0 0 1px var(--oro) inset; }
+  .pinza.vip .num { color:var(--oro); }
+  .pinza.cambiada::after { content:""; position:absolute; top:5px; right:5px; width:9px; height:9px; border-radius:50%; background:var(--verde); }
+  .leyenda { color:var(--suave); font-size:12.5px; margin:12px 2px 0; }
+  .barra { position:fixed; left:0; right:0; bottom:0; z-index:6; background:rgba(21,19,18,.96); border-top:1px solid var(--borde); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:8px; align-items:center; }
+  .barra .estado { flex:1; color:var(--suave); font-size:13px; }
+  .velo { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:10; display:none; }
+  .hoja { position:fixed; left:0; right:0; bottom:0; z-index:11; background:var(--panel); border-radius:16px 16px 0 0; border-top:1px solid var(--borde); max-height:84vh; overflow:auto; padding:16px 14px calc(18px + env(safe-area-inset-bottom)); transform:translateY(105%); transition:transform .22s ease; }
+  .hoja.abierta { transform:none; }
+  .velo.abierta { display:block; }
+  .hoja h2 { margin:0 0 4px; font-size:17px; }
+  .hoja p { margin:0 0 12px; color:var(--suave); font-size:13px; }
+  .opciones { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+  .opciones button.activa { border-color:var(--oro); color:var(--oro); }
+  .lista { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:10px; }
+  .foto { padding:0; border-radius:8px; overflow:hidden; text-align:left; position:relative; }
+  .foto img { width:100%; aspect-ratio:800/973; object-fit:cover; display:block; }
+  .foto span { display:block; padding:4px 6px 6px; font-size:11.5px; color:var(--suave); }
+  .foto.activa { border-color:var(--oro); box-shadow:0 0 0 2px var(--oro); }
+  label { display:block; font-size:13px; color:var(--suave); margin:10px 0 4px; }
+  input { width:100%; font:inherit; color:var(--texto); background:#161311; border:1px solid var(--borde); border-radius:8px; padding:10px; }
+  ol { padding-left:20px; margin:6px 0 12px; color:var(--suave); font-size:13px; }
+  ol b { color:var(--texto); }
+  a { color:var(--oro); }
+  .aviso { background:#2b2118; border:1px solid #5a4430; color:#e8cfa8; border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:13px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Editor del tendedero<small id="sub">Cargando…</small></h1>
+  <button id="btnAjustes" aria-label="Ajustes">⚙️</button>
+</header>
+
+<main>
+  <div class="aviso" id="aviso"></div>
+  <div class="seccion">⭐ Pinzas VIP</div>
+  <div class="rejilla" id="rejillaVip"></div>
+  <div class="seccion">Pinzas comunitarias</div>
+  <div class="rejilla" id="rejillaCom"></div>
+  <p class="leyenda">Toca una pinza para poner una foto, dejarla vacía o volverla automática.
+    <b style="color:var(--oro)">Borde dorado</b> = foto puesta por ti · <b>opaca</b> = automática (rota sola) ·
+    <span style="color:var(--verde)">●</span> = cambio sin guardar. Las fotos siguen caducando como siempre.</p>
+</main>
+
+<div class="barra">
+  <div class="estado" id="estado"></div>
+  <button id="btnDeshacer" disabled>Deshacer</button>
+  <button id="btnGuardar" class="prim" disabled>Guardar</button>
+</div>
+
+<div class="velo" id="velo"></div>
+
+<div class="hoja" id="hojaPinza">
+  <h2 id="hpTitulo"></h2>
+  <p id="hpSub"></p>
+  <div class="opciones">
+    <button id="hpAuto">🔄 Automática</button>
+    <button id="hpVacia">⬜ Vacía</button>
+  </div>
+  <div class="lista" id="hpLista"></div>
+</div>
+
+<div class="hoja" id="hojaAjustes">
+  <h2>Conectar con GitHub</h2>
+  <p>Para guardar, el editor necesita una clave de GitHub que solo pueda tocar este repositorio. Se guarda solo en este navegador.</p>
+  <ol>
+    <li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
+    <li>Nombre: <b>Editor tendedero</b>. Caducidad: la que quieras (por ejemplo 1 año).</li>
+    <li>Repository access: <b>Only select repositories</b> → <b id="ajRepoNombre">tu repositorio</b></li>
+    <li>Permissions → Repository permissions → <b>Contents: Read and write</b> (nada más).</li>
+    <li><b>Generate token</b>, cópialo y pégalo aquí.</li>
+  </ol>
+  <label for="ajToken">Clave (token)</label>
+  <input id="ajToken" type="password" autocomplete="off" placeholder="github_pat_…">
+  <label for="ajRepo">Repositorio</label>
+  <input id="ajRepo" autocomplete="off" placeholder="usuario/repositorio">
+  <div class="opciones" style="margin-top:14px">
+    <button class="prim" id="ajGuardar">Guardar clave</button>
+    <button id="ajBorrar">Borrar clave</button>
+  </div>
+  <p id="ajEstado"></p>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const ARCHIVO = "posiciones.json";
+const ls = {
+  get(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } },
+  set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} },
+};
+
+let datos = null;            // fotos.json publicado por el tendedero
+let original = {};           // posiciones guardadas en GitHub
+let pos = {};                // posiciones con los cambios de esta sesión
+let sha = null;              // versión de posiciones.json en GitHub
+let repo = "";               // usuario/repositorio
+let pinzaAbierta = null;
+
+// ---------------------------------------------------------------- repo y GitHub
+function repoPorDefecto() {
+  const q = new URLSearchParams(location.search).get("repo");
+  if (q) return q;
+  if (ls.get("tendedero_repo")) return ls.get("tendedero_repo");
+  const h = location.hostname;
+  if (h.endsWith(".github.io")) {
+    const usuario = h.split(".")[0];
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    if (seg && !seg.endsWith(".html")) return usuario + "/" + seg;
+    return usuario + "/" + h;
+  }
+  return "";
+}
+
+async function gh(ruta, opciones = {}) {
+  const token = ls.get("tendedero_token");
+  const headers = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  if (token) headers.Authorization = "Bearer " + token;
+  if (opciones.body) headers["Content-Type"] = "application/json";
+  return fetch("https://api.github.com" + ruta, { cache: "no-store", ...opciones, headers });
+}
+
+const aBase64 = (s) => { const b = new TextEncoder().encode(s); let t = ""; b.forEach((x) => t += String.fromCharCode(x)); return btoa(t); };
+const deBase64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+
+async function resolverRepo() {
+  // El repositorio pudo cambiar de nombre: GitHub da el nombre real
+  const r = await gh("/repos/" + repo);
+  if (r.ok) { const j = await r.json(); repo = j.full_name; return j; }
+  return null;
+}
+
+async function leerPosiciones() {
+  const r = await gh(`/repos/${repo}/contents/${ARCHIVO}?t=${Date.now()}`);
+  if (r.status === 404) { sha = null; return {}; }
+  if (!r.ok) throw new Error("GitHub respondió " + r.status);
+  const j = await r.json();
+  sha = j.sha;
+  try { const d = JSON.parse(deBase64(j.content)); return (d && d.pinzas) || {}; } catch (e) { return {}; }
+}
+
+// ---------------------------------------------------------------- reparto (igual que tendedero/atlas.py)
+function ventana(lista, cupo, p) {
+  if (lista.length <= cupo) return lista.slice();
+  const inicio = (p * cupo) % lista.length;
+  return Array.from({ length: cupo }, (_, i) => lista[(inicio + i) % lista.length]);
+}
+
+function elegir(p, posiciones) {
+  const porId = Object.fromEntries(datos.fotos.map((f) => [f.id, f]));
+  const pinzas = [];
+  for (const [tipo, inicio, cupo] of [["vip", 0, datos.vip], ["comunidad", datos.vip, datos.comunitarias]]) {
+    const grupo = datos.fotos.filter((f) => f.tipo === tipo).sort((a, b) => a.aprobada - b.aprobada);
+    const lugares = Array(cupo).fill(null), automaticas = [], usadas = new Set();
+    for (let i = 0; i < cupo; i++) {
+      const v = posiciones[String(inicio + i)];
+      if (v === "vacia") continue;
+      const f = porId[v];
+      if (f && f.tipo === tipo && !usadas.has(v)) { lugares[i] = f; usadas.add(v); }
+      else automaticas.push(i);
+    }
+    const resto = grupo.filter((f) => !usadas.has(f.id));
+    ventana(resto, automaticas.length, p).forEach((f, k) => lugares[automaticas[k]] = f);
+    pinzas.push(...lugares);
+  }
+  return pinzas;
+}
+
+const periodo = () => Math.floor(Date.now() / 1000 / (datos.horas_rotacion * 3600));
+const tipoDe = (i) => i < datos.vip ? "vip" : "comunidad";
+
+function modoDe(i, posiciones) {
+  const v = posiciones[String(i)];
+  if (v === "vacia") return "vacia";
+  const f = datos.fotos.find((x) => x.id === v);
+  return f && f.tipo === tipoDe(i) ? "fija" : "auto";
+}
+
+function limpiar(posiciones) {
+  // Solo lo que vale: ids que existen en su tipo de pinza, o "vacia"
+  const out = {};
+  for (const [k, v] of Object.entries(posiciones)) {
+    const i = Number(k);
+    if (!(i >= 0 && i < datos.vip + datos.comunitarias)) continue;
+    if (v === "vacia" || modoDe(i, posiciones) === "fija") out[String(i)] = v;
+  }
+  return out;
+}
+
+const iguales = (a, b) => JSON.stringify(Object.entries(limpiar(a)).sort()) === JSON.stringify(Object.entries(limpiar(b)).sort());
+
+// ---------------------------------------------------------------- pintar
+function pintar() {
+  const plan = elegir(periodo(), pos);
+  const cols = datos.columnas;
+  for (const [id, desde, hasta] of [["rejillaVip", 0, datos.vip], ["rejillaCom", datos.vip, datos.vip + datos.comunitarias]]) {
+    const caja = $(id);
+    caja.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    caja.innerHTML = "";
+    for (let i = desde; i < hasta; i++) {
+      const f = plan[i], modo = modoDe(i, pos);
+      const b = document.createElement("button");
+      b.className = `pinza ${modo} ${tipoDe(i) === "vip" ? "vip" : ""}`;
+      if ((pos[String(i)] || "") !== (original[String(i)] || "")) b.classList.add("cambiada");
+      b.innerHTML = (f ? `<img src="fotos/${encodeURIComponent(f.archivo)}" alt="" loading="lazy">`
+                       : `<div class="vacio">${modo === "vacia" ? "Vacía" : "Libre"}</div>`)
+        + `<span class="num">${tipoDe(i) === "vip" ? "⭐" : ""}${i + 1}</span>`
+        + `<span class="chip">${modo === "fija" ? "📌 " + esc(f.autor) : modo === "vacia" ? "vacía" : f ? "auto · " + esc(f.autor) : "auto"}</span>`;
+      b.onclick = () => abrirPinza(i);
+      caja.appendChild(b);
+    }
+  }
+  const cambios = !iguales(pos, original);
+  $("btnGuardar").disabled = !cambios;
+  $("btnDeshacer").disabled = !cambios;
+  $("estado").textContent = cambios ? "Cambios sin guardar" : `${datos.fotos.length} fotos guardadas`;
+}
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function fecha(ts) { return new Date(ts * 1000).toLocaleDateString("es", { day: "numeric", month: "short" }); }
+
+// ---------------------------------------------------------------- hojas
+function abrir(hoja) { $("velo").classList.add("abierta"); $(hoja).classList.add("abierta"); }
+function cerrar() { $("velo").classList.remove("abierta"); document.querySelectorAll(".hoja").forEach((h) => h.classList.remove("abierta")); pinzaAbierta = null; }
+$("velo").onclick = cerrar;
+
+function abrirPinza(i) {
+  pinzaAbierta = i;
+  const tipo = tipoDe(i), modo = modoDe(i, pos);
+  $("hpTitulo").textContent = `Pinza ${i + 1} · ${tipo === "vip" ? "VIP ⭐" : "comunitaria"}`;
+  $("hpSub").textContent = tipo === "vip" ? "Aquí solo van fotos VIP." : "Aquí solo van fotos comunitarias.";
+  $("hpAuto").classList.toggle("activa", modo === "auto");
+  $("hpVacia").classList.toggle("activa", modo === "vacia");
+  const plan = elegir(periodo(), pos);
+  const lista = datos.fotos.filter((f) => f.tipo === tipo).sort((a, b) => b.aprobada - a.aprobada);
+  $("hpLista").innerHTML = lista.length ? "" : `<p>No hay fotos ${tipo === "vip" ? "VIP" : "comunitarias"} guardadas.</p>`;
+  for (const f of lista) {
+    const donde = plan.indexOf(f);
+    const fijaEn = Object.keys(pos).find((k) => pos[k] === f.id && modoDe(Number(k), pos) === "fija");
+    let nota = "No sale ahora";
+    if (fijaEn !== undefined) nota = Number(fijaEn) === i ? "📌 Aquí" : `📌 En la ${Number(fijaEn) + 1}`;
+    else if (donde >= 0) nota = donde === i ? "Aquí (auto)" : `En la ${donde + 1} (auto)`;
+    const b = document.createElement("button");
+    b.className = "foto" + (plan[i] === f ? " activa" : "");
+    b.innerHTML = `<img src="fotos/${encodeURIComponent(f.archivo)}" alt="" loading="lazy"><span>${esc(f.autor)} · ${fecha(f.aprobada)}<br>${nota}</span>`;
+    b.onclick = () => ponerEn(i, f.id);
+    $("hpLista").appendChild(b);
+  }
+  abrir("hojaPinza");
+}
+
+function ponerEn(i, valor) {
+  if (valor && valor !== "vacia") {
+    for (const k of Object.keys(pos)) if (pos[k] === valor) delete pos[k];   // una foto, una pinza
+  }
+  if (valor) pos[String(i)] = valor; else delete pos[String(i)];
+  pos = limpiar(pos);
+  cerrar();
+  pintar();
+}
+$("hpAuto").onclick = () => ponerEn(pinzaAbierta, null);
+$("hpVacia").onclick = () => ponerEn(pinzaAbierta, "vacia");
+
+// ---------------------------------------------------------------- ajustes
+$("btnAjustes").onclick = () => {
+  $("ajToken").value = ls.get("tendedero_token");
+  $("ajRepo").value = repo;
+  $("ajRepoNombre").textContent = repo || "tu repositorio";
+  $("ajEstado").textContent = "";
+  abrir("hojaAjustes");
+};
+$("ajBorrar").onclick = () => { ls.set("tendedero_token", ""); $("ajToken").value = ""; $("ajEstado").textContent = "Clave borrada de este navegador."; };
+$("ajGuardar").onclick = async () => {
+  ls.set("tendedero_token", $("ajToken").value.trim());
+  repo = $("ajRepo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
+  ls.set("tendedero_repo", repo);
+  $("ajEstado").textContent = "Comprobando…";
+  const info = await resolverRepo();
+  if (!info) { $("ajEstado").textContent = "❌ No encuentro ese repositorio con esta clave. Revisa el nombre y que la clave tenga acceso a él."; return; }
+  if (info.permissions && !info.permissions.push) { $("ajEstado").textContent = "❌ La clave puede ver el repositorio pero no escribir. Dale Contents: Read and write."; return; }
+  $("ajEstado").textContent = "✅ Listo. Ya puedes guardar.";
+  setTimeout(cerrar, 700);
+  pintar();
+};
+
+// ---------------------------------------------------------------- guardar
+$("btnDeshacer").onclick = () => { pos = { ...original }; pintar(); };
+$("btnGuardar").onclick = guardar;
+
+async function guardar() {
+  if (!ls.get("tendedero_token")) { $("btnAjustes").onclick(); return; }
+  const btn = $("btnGuardar");
+  btn.disabled = true;
+  $("estado").textContent = "Guardando…";
+  const limpio = limpiar(pos);
+  const contenido = JSON.stringify({ pinzas: Object.fromEntries(Object.entries(limpio).sort((a, b) => a[0] - b[0])) }, null, 1) + "\n";
+  for (let intento = 0; intento < 2; intento++) {
+    const body = { message: "Tendedero: posiciones desde el editor", content: aBase64(contenido) };
+    if (sha) body.sha = sha;
+    const r = await gh(`/repos/${repo}/contents/${ARCHIVO}`, { method: "PUT", body: JSON.stringify(body) });
+    if (r.ok) {
+      const j = await r.json();
+      sha = j.content.sha;
+      original = { ...limpio }; pos = { ...limpio };
+      pintar();
+      $("estado").textContent = "✅ Guardado. Sale en el mundo en 2–3 minutos.";
+      return;
+    }
+    if ((r.status === 409 || r.status === 422) && intento === 0) {   // alguien guardó antes: tomar la versión nueva
+      try { await leerPosiciones(); } catch (e) {}
+      continue;
+    }
+    const txt = r.status === 401 ? "la clave no vale o caducó (⚙️ para cambiarla)"
+              : r.status === 403 || r.status === 404 ? "la clave no puede escribir en el repositorio (necesita Contents: Read and write)"
+              : "GitHub respondió " + r.status;
+    $("estado").textContent = "❌ No se guardó: " + txt;
+    btn.disabled = false;
+    return;
+  }
+}
+
+window.addEventListener("beforeunload", (e) => { if (datos && !iguales(pos, original)) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---------------------------------------------------------------- inicio
+(async function iniciar() {
+  repo = repoPorDefecto();
+  try {
+    const r = await fetch("fotos.json?t=" + Date.now(), { cache: "no-store" });
+    datos = await r.json();
+  } catch (e) {
+    $("sub").textContent = "No pude leer fotos.json";
+    $("aviso").style.display = "block";
+    $("aviso").textContent = "Esta página tiene que abrirse desde la web del tendedero (GitHub Pages), después de al menos una pasada.";
+    return;
+  }
+  if (repo) {
+    await resolverRepo();
+    try { original = await leerPosiciones(); }
+    catch (e) {
+      original = {};
+      $("aviso").style.display = "block";
+      $("aviso").textContent = "No pude leer las posiciones guardadas de GitHub (" + e.message + "). Si guardas, se reemplazan.";
+    }
+  } else {
+    $("aviso").style.display = "block";
+    $("aviso").textContent = "No sé cuál es tu repositorio. Toca ⚙️ y escríbelo (usuario/repositorio).";
+  }
+  original = limpiar(original);
+  pos = { ...original };
+  $("sub").textContent = repo || "sin repositorio";
+  pintar();
+  if (!ls.get("tendedero_token")) $("estado").textContent = "Para guardar, conecta GitHub en ⚙️";
+})();
+</script>
+</body>
+</html>

@@ -49,6 +49,9 @@ imagen:
   filas: 4               # columnas x filas = número de pinzas (vip + comunitarias)
   formato: "jpg"
   calidad: 88
+  # Fotos que no son cuadradas: "completa" = se ve entera, con un fondo desenfocado de la misma foto
+  # arriba/abajo o a los lados · "recortar" = solo el cuadrado del centro (se cortan los costados)
+  encuadre: "completa"
   color_marco: "#f3efe6"
   color_texto: "#2a2622"
   color_vip: "#c9a227"

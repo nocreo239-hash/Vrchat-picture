@@ -4,7 +4,7 @@ import io
 import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
 
 FUENTE = Path(__file__).resolve().parent.parent / "fuentes" / "Caveat.ttf"
 
@@ -67,11 +67,29 @@ def _estrella(dibujo, cx, cy, r, color):
     dibujo.polygon(pts, fill=color)
 
 
+def _completa(foto):
+    """La foto entera dentro del cuadrado; el espacio que sobra se rellena con la misma foto
+    ampliada, desenfocada y oscurecida (como en Instagram), en vez de cortar los costados."""
+    w, h = foto.size
+    if abs(w - h) <= max(w, h) * 0.02:   # ya es (casi) cuadrada
+        return foto.resize((FOTO, FOTO), Image.LANCZOS)
+    fondo = ImageOps.fit(foto, (FOTO // 4, FOTO // 4), method=Image.LANCZOS)
+    fondo = fondo.filter(ImageFilter.GaussianBlur(6)).resize((FOTO, FOTO), Image.BICUBIC)
+    fondo = Image.blend(fondo, Image.new("RGB", fondo.size, (0, 0, 0)), 0.35)
+    escala = FOTO / max(w, h)
+    nueva = (max(1, round(w * escala)), max(1, round(h * escala)))
+    fondo.paste(foto.resize(nueva, Image.LANCZOS), ((FOTO - nueva[0]) // 2, (FOTO - nueva[1]) // 2))
+    return fondo
+
+
 def hacer_polaroid(foto_bytes, autor, cfg_img, vip=False):
     """foto_bytes: la imagen original. Devuelve una imagen PIL RGB de 800 x 973."""
     foto = Image.open(io.BytesIO(foto_bytes))
     foto = ImageOps.exif_transpose(foto).convert("RGB")
-    foto = ImageOps.fit(foto, (FOTO, FOTO), method=Image.LANCZOS, centering=(0.5, 0.45))
+    if cfg_img.get("encuadre", "completa") == "recortar":
+        foto = ImageOps.fit(foto, (FOTO, FOTO), method=Image.LANCZOS, centering=(0.5, 0.45))
+    else:
+        foto = _completa(foto)
 
     marco = Image.new("RGB", (ANCHO, ALTO), _color(cfg_img["color_marco"]))
     marco.paste(foto, (MARGEN, MARGEN))

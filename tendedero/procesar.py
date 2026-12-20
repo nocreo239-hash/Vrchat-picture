@@ -70,6 +70,18 @@ class Datos:
         self.estado.setdefault("servidor", "")
         self.estado.setdefault("canal_envios", "")
         self.estado.setdefault("canal_revision", "")
+        self.posiciones = self._leer_posiciones(Path(raiz) / "posiciones.json")
+
+    @staticmethod
+    def _leer_posiciones(ruta):
+        """posiciones.json lo escribe el editor web (el bot nunca lo toca). Si está roto, se ignora."""
+        try:
+            datos = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
+            pinzas = datos.get("pinzas", {})
+            return {str(k): str(v) for k, v in pinzas.items() if v} if isinstance(pinzas, dict) else {}
+        except (ValueError, AttributeError) as e:
+            log(f"::warning::posiciones.json no se pudo leer ({e}); uso todas las pinzas en automático")
+            return {}
 
     def _leer(self, nombre, defecto):
         p = self.dir / nombre
@@ -200,7 +212,7 @@ class Tendedero:
             if c.get("avisar_recibida", True):
                 texto = self.textos["aviso_recibida"].format(mencion=f"<@{m['author']['id']}>")
                 formas = {f for f in (forma_de(a, self._bytes.get(a["url"])) for a in imagenes) if f != "cuadrada"}
-                if formas and self.textos.get("aviso_recorte"):
+                if formas and self.textos.get("aviso_recorte") and self.cfg["imagen"].get("encuadre", "completa") == "recortar":
                     texto += "\n" + self.textos["aviso_recorte"].format(forma=" y ".join(sorted(formas)))
                 aviso = self.dc.enviar(self.envios, texto, menciones=[m["author"]["id"]])
                 if aviso:
@@ -252,6 +264,7 @@ class Tendedero:
                     "id": archivo[:-4], "archivo": archivo, "autor": pol.limpiar_nombre(p["autor"]),
                     "tipo": "vip" if vip else "comunidad", "aprobada": int(self.ahora),
                     "revision_id": p["revision_id"], "canal": self.revision,
+                    "encuadre": self.cfg["imagen"].get("encuadre", "completa"),
                 })
                 self.d.estado["pendientes"].remove(p)
                 texto = self.textos["aprobada_vip" if vip else "aprobada"].format(admin=nombre_de(admin))
@@ -259,6 +272,26 @@ class Tendedero:
                 self.avisar_aprobada(p, bool(vip))
                 self.confirmar_admin(p, admin, "confirma_aprobada_vip" if vip else "confirma_aprobada", quitar=(APROBAR, VIP))
                 self.cambios.append(f"aprobada {'VIP ' if vip else ''}de {p['autor']}")
+
+    def rehacer_encuadre(self):
+        """Si cambias 'encuadre' en config.yml, rehace las Polaroids ya publicadas con el modo nuevo,
+        bajando otra vez la foto de su mensaje de revisión. Una vez por foto."""
+        modo = self.cfg["imagen"].get("encuadre", "completa")
+        for f in self.d.fotos:
+            if f.get("encuadre", "recortar") == modo:
+                continue
+            try:
+                msg = self.dc.mensaje(f.get("canal") or self.revision, f["revision_id"])
+                if msg and msg.get("attachments"):
+                    datos = self.dc.descargar(msg["attachments"][0]["url"])
+                    img = pol.hacer_polaroid(datos, f["autor"], self.cfg["imagen"], vip=f["tipo"] == "vip")
+                    img.save(self.d.dir_fotos / f["archivo"], "JPEG", quality=92)
+                    self.cambios.append(f"rehecha ({modo}) la de {f['autor']}")
+                else:
+                    log(f"No encontré el mensaje de revisión de la foto de {f['autor']}; la dejo como está")
+            except Exception as e:  # una foto que no se puede rehacer no debe parar la pasada
+                log(f"::warning::No pude rehacer la foto de {f['autor']}: {e}")
+            f["encuadre"] = modo
 
     def confirmar_admin(self, p, admin, clave, quitar=()):
         """Le confirma al admin que su reacción se aplicó: responde al mensaje de revisión mencionándolo
@@ -381,10 +414,12 @@ class Tendedero:
         self.pasar_envios()
         self.recuperar_huerfanas()
         self.revisar_pendientes()
+        self.rehacer_encuadre()
         self.revisar_publicadas()
         self.caducar()
         self.borrar_avisos()
-        version = atlas.construir_sitio(self.d.fotos, self.d.dir_fotos, self.cfg, self.ahora, salida)
+        version = atlas.construir_sitio(self.d.fotos, self.d.dir_fotos, self.cfg, self.ahora, salida,
+                                        getattr(self.d, "posiciones", None))
         hoy = dt.datetime.fromtimestamp(self.ahora, dt.timezone.utc).strftime("%Y-%m-%d")
         publicar = version != self.d.estado["ultimo_hash"] or hoy != self.d.estado["ultimo_latido"]
         self.d.estado["ultimo_hash"] = version

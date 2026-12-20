@@ -27,14 +27,34 @@ def _ventana(lista, cupo, p):
     return [lista[(inicio + i) % len(lista)] for i in range(cupo)]
 
 
-def elegir(fotos, cfg_t, p):
-    """Devuelve la lista de pinzas: primero las VIP y luego las comunitarias (None = vacía)."""
-    vip = sorted([f for f in fotos if f["tipo"] == "vip"], key=lambda f: f["aprobada"])
-    com = sorted([f for f in fotos if f["tipo"] == "comunidad"], key=lambda f: f["aprobada"])
-    elegidas_vip = _ventana(vip, cfg_t["vip"], p)
-    elegidas_com = _ventana(com, cfg_t["comunitarias"], p)
-    pinzas = elegidas_vip + [None] * (cfg_t["vip"] - len(elegidas_vip))
-    pinzas += elegidas_com + [None] * (cfg_t["comunitarias"] - len(elegidas_com))
+def elegir(fotos, cfg_t, p, posiciones=None):
+    """Devuelve la lista de pinzas: primero las VIP y luego las comunitarias (None = vacía).
+
+    `posiciones` viene del editor web (posiciones.json): {"3": "<id de foto>", "7": "vacia"}.
+    Una foto puesta en una pinza sale siempre ahí (mientras no caduque ni la quiten con ❌);
+    "vacia" deja la pinza libre; las pinzas sin nada son automáticas y rotan con el resto de fotos.
+    Las VIP solo van en pinzas VIP y las comunitarias en pinzas comunitarias.
+    """
+    pos = posiciones or {}
+    por_id = {f.get("id"): f for f in fotos}
+    pinzas = []
+    for tipo, inicio, cupo in (("vip", 0, cfg_t["vip"]), ("comunidad", cfg_t["vip"], cfg_t["comunitarias"])):
+        grupo = sorted([f for f in fotos if f["tipo"] == tipo], key=lambda f: f["aprobada"])
+        lugares, automaticas, usadas = [None] * cupo, [], set()
+        for i in range(cupo):
+            v = pos.get(str(inicio + i))
+            if v == "vacia":
+                continue
+            f = por_id.get(v)
+            if f is not None and f["tipo"] == tipo and v not in usadas:
+                lugares[i] = f
+                usadas.add(v)
+            else:
+                automaticas.append(i)
+        resto = [f for f in grupo if f.get("id") not in usadas]
+        for i, f in zip(automaticas, _ventana(resto, len(automaticas), p)):
+            lugares[i] = f
+        pinzas += lugares
     return pinzas
 
 
@@ -79,7 +99,37 @@ def guardar_imagen(img, ruta, cfg_img):
         img.save(ruta, "PNG", optimize=True)
 
 
-def construir_sitio(fotos, carpeta_fotos, cfg, ahora, salida):
+def _publicar_para_editor(fotos, carpeta_fotos, cfg, pinzas_ahora, salida):
+    """Miniaturas de cada Polaroid + fotos.json, que es lo que lee el editor web (editor.html)."""
+    cfg_t, cfg_img = cfg["tendedero"], cfg["imagen"]
+    carpeta = salida / "fotos"
+    carpeta.mkdir(exist_ok=True)
+    lista = []
+    for f in sorted(fotos, key=lambda f: f["aprobada"]):
+        origen = Path(carpeta_fotos) / f["archivo"]
+        if not origen.exists():
+            continue
+        img = Image.open(origen).convert("RGB")
+        img.thumbnail((320, 400), Image.LANCZOS)
+        img.save(carpeta / f["archivo"], "JPEG", quality=82)
+        lista.append({"id": f["id"], "archivo": f["archivo"], "autor": f["autor"], "tipo": f["tipo"],
+                      "aprobada": f["aprobada"]})
+    datos = {
+        "vip": cfg_t["vip"], "comunitarias": cfg_t["comunitarias"],
+        "columnas": cfg_img["columnas"], "filas": cfg_img["filas"],
+        "horas_rotacion": cfg_t["horas_rotacion"], "dias_caducidad": cfg_t["dias_caducidad"],
+        "fotos": lista,
+        "ahora": [f["id"] if f else None for f in pinzas_ahora],
+    }
+    texto = json.dumps(datos, ensure_ascii=False, indent=1)
+    (salida / "fotos.json").write_text(texto, encoding="utf-8")
+    editor = Path(__file__).resolve().parent.parent / "plantilla_web" / "editor.html"
+    if editor.exists():
+        (salida / "editor.html").write_text(editor.read_text(encoding="utf-8"), encoding="utf-8")
+    return texto
+
+
+def construir_sitio(fotos, carpeta_fotos, cfg, ahora, salida, posiciones=None):
     """Escribe atlas_0/atlas_1 + manifest.json + index.html en `salida`. Devuelve un hash del contenido."""
     salida = Path(salida)
     salida.mkdir(parents=True, exist_ok=True)
@@ -92,8 +142,10 @@ def construir_sitio(fotos, carpeta_fotos, cfg, ahora, salida):
     p = periodo(ahora, horas)
     ext = "jpg" if cfg_img["formato"].lower() in ("jpg", "jpeg") else "png"
     periodos, h = [], hashlib.sha256()
+    pinzas_ahora = elegir(fotos, cfg_t, p, posiciones)
+    h.update(_publicar_para_editor(fotos, carpeta_fotos, cfg, pinzas_ahora, salida).encode())
     for q in (p, p + 1):
-        pinzas = elegir(fotos, cfg_t, q)
+        pinzas = elegir(fotos, cfg_t, q, posiciones)
         atlas = construir_atlas(pinzas, carpeta_fotos, cfg_img, textos, cfg_t["vacias"])
         nombre = f"atlas_{q % 2}.{ext}"
         buf = io.BytesIO()
