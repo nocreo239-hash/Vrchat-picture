@@ -33,6 +33,27 @@ def log(*a):
     print(*a, flush=True)
 
 
+# Discord no deja que un bot suba archivos de más de 10 MB en servidores sin boosts (error 413).
+MAX_SUBIDA = 9 * 1024 * 1024
+
+
+def achicar_para_discord(datos, nombre):
+    """Si la foto pesa demasiado para que el bot la suba, la reduce a JPG (máx. 2048 px, ya que el
+    atlas no usa más) hasta que quepa. Devuelve (bytes, nombre de archivo)."""
+    if len(datos) <= MAX_SUBIDA:
+        return datos, nombre
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(datos))).convert("RGB")
+    im.thumbnail((2048, 2048), Image.LANCZOS)
+    base = nombre.rsplit(".", 1)[0] if "." in nombre else nombre
+    for calidad in (92, 85, 75, 65):
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=calidad)
+        if buf.tell() <= MAX_SUBIDA:
+            break
+    log(f"Foto '{nombre}' de {len(datos) / 1048576:.1f} MB reducida a {buf.tell() / 1048576:.1f} MB para subirla")
+    return buf.getvalue(), base + ".jpg"
+
+
 # ---------------------------------------------------------------- datos
 class Datos:
     def __init__(self, raiz=RAIZ):
@@ -168,7 +189,8 @@ class Tendedero:
                 datos = self.dc.descargar(a["url"])
                 self._bytes[a["url"]] = datos
                 texto = self.textos["revision"].format(autor=pol.limpiar_nombre(autor))
-                rev = self.dc.enviar(self.revision, texto, datos, a.get("filename") or "foto.jpg")
+                subir, nombre = achicar_para_discord(datos, a.get("filename") or "foto.jpg")
+                rev = self.dc.enviar(self.revision, texto, subir, nombre)
                 for e in (APROBAR, VIP, RECHAZAR):
                     self.dc.reaccionar(self.revision, rev["id"], e)
                 # autor_id solo mientras está pendiente, para avisarle al aprobarla; no se guarda en la foto publicada
