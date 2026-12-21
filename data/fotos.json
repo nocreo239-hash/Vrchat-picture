@@ -6,7 +6,8 @@
   "tipo": "vip",
   "aprobada": 1793256109,
   "revision_id": "1565242947463549070",
-  "canal": "1565236513879490661"
+  "canal": "1565236513879490661",
+  "encuadre": "completa"
  },
  {
   "id": "7de7c1a4966a",
@@ -15,7 +16,8 @@
   "tipo": "vip",
   "aprobada": 1793298476,
   "revision_id": "1565431412923043870",
-  "canal": "1565430948105949326"
+  "canal": "1565430948105949326",
+  "encuadre": "completa"
  },
  {
   "id": "35cd97b5078a",
@@ -24,7 +26,8 @@
   "tipo": "vip",
   "aprobada": 1793346918,
   "revision_id": "1565633976683462687",
-  "canal": "1565430948105949326"
+  "canal": "1565430948105949326",
+  "encuadre": "completa"
  },
  {
   "id": "dee58916b569",
@@ -33,6 +36,7 @@
   "tipo": "vip",
   "aprobada": 1797795924,
   "revision_id": "1584294434877472868",
-  "canal": "1568862732978233406"
+  "canal": "1568862732978233406",
+  "encuadre": "completa"
  }
 ]
