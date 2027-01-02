@@ -1,7 +1,20 @@
 {
- "ultimo_envio_id": "1584295697665106012",
- "pendientes": [],
- "avisos": [],
+ "ultimo_envio_id": "1588821564634439782",
+ "pendientes": [
+  {
+   "revision_id": "1588821780926300160",
+   "autor": "ALLAN_MARTIAN",
+   "recibida": 1798875027,
+   "canal": "1568862732978233406",
+   "autor_id": "1199325019168313447"
+  }
+ ],
+ "avisos": [
+  {
+   "id": "1588821792771014747",
+   "borrar": 1798878627
+  }
+ ],
  "ultimo_hash": "c70bdf99498b",
  "ultimo_latido": "2027-01-02",
  "servidor": "1444963662241468539",
